@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
@@ -307,8 +308,8 @@ fun HomeScreen(
                                 )
                                 IconButton(onClick = vm::toggleGrid) {
                                     Icon(
-                                        if (grid) Icons.Outlined.ViewAgenda else Icons.Outlined.GridView,
-                                        if (grid) "List view" else "Grid view",
+                                        if (grid) Icons.Outlined.GridView else Icons.Outlined.ViewAgenda,
+                                        if (grid) "Grid view" else "List view",
                                         tint = OnSurfaceText,
                                     )
                                 }
@@ -564,6 +565,7 @@ private fun SelectionBar(
         IconButton(onClick = onReminder) { Icon(Icons.Outlined.AddAlert, "Reminder", tint = OnSurfaceText) }
         IconButton(onClick = onColor) { Icon(Icons.Outlined.Palette, "Colour", tint = OnSurfaceText) }
         IconButton(onClick = onTags) { Icon(Icons.Outlined.Label, "Labels", tint = OnSurfaceText) }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete", tint = OnSurfaceText) }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = OnSurfaceText) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
