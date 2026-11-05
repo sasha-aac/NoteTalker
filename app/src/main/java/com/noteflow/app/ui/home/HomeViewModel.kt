@@ -167,6 +167,9 @@ class HomeViewModel @Inject constructor(
 
     // ---------- settings ----------
 
+    suspend fun exportAllNotes(): String = repo.exportAllNotes()
+    suspend fun importNotes(json: String): Int = repo.importNotes(json)
+
     fun toggleGrid() { viewModelScope.launch { settings.setGridView(!gridView.value) } }
     fun setSort(mode: SortMode) { viewModelScope.launch { settings.setSortMode(mode) } }
     fun setRate(v: Float) { viewModelScope.launch { settings.setTtsRate(v) } }

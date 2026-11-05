@@ -2,6 +2,8 @@ package com.noteflow.app.ui.home
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -52,6 +54,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -152,6 +155,29 @@ fun HomeScreen(
     val haptic = LocalHapticFeedback.current
     var dialog by remember { mutableStateOf(Dialog.None) }
     val requestNotifications = rememberNotificationPermissionRequester()
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val json = vm.exportAllNotes()
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(json.toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+            snackbar.showSnackbar("Notes exported")
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+            if (json.isBlank()) {
+                snackbar.showSnackbar("Nothing to import")
+                return@launch
+            }
+            val count = vm.importNotes(json)
+            snackbar.showSnackbar(if (count > 0) "Imported $count notes" else "No notes imported")
+        }
+    }
 
     val selectedNotes = notes.filter { it.note.id in selected }
     val selecting = selected.isNotEmpty()
@@ -429,6 +455,18 @@ fun HomeScreen(
                         RadioButton(selected = sort == m, onClick = { vm.setSort(m) })
                         Text(m.label, color = OnSurfaceText)
                     }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Backup & restore", color = OnSurfaceText, fontWeight = FontWeight.Medium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { exportLauncher.launch("noteflow-notes.json") },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Export") }
+                    Button(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Import") }
                 }
             },
         )

@@ -186,7 +186,7 @@ fun TitleRow(env: EditorEnv, onTitleChange: (String) -> Unit, modifier: Modifier
     val c = env.vm.content
     if (c.titleHidden || (!env.editing && c.title.isEmpty())) return
     val highlight = env.vm.highlightFor(ContentOps.TITLE_KEY)
-    Row(modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.Top) {
+    Row(modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.Top) {
         NoteTextField(
             key = ContentOps.TITLE_KEY,
             text = c.title,
@@ -363,7 +363,7 @@ fun TextBody(env: EditorEnv, onTitleChange: (String) -> Unit, onZoom: (Float) ->
             .padding(horizontal = 20.dp),
     ) {
         TitleRow(env, onTitleChange)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         val blocks = c.blocks
         var i = 0
         while (i < blocks.size) {
@@ -444,7 +444,7 @@ fun ListBody(env: EditorEnv, onTitleChange: (String) -> Unit, onZoom: (Float) ->
         item(key = "title") {
             Column(Modifier.padding(start = 12.dp)) {
                 TitleRow(env, onTitleChange)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
             }
         }
         items(images, key = { "img-${it.key}" }) { img ->

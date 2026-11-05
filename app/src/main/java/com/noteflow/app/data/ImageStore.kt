@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import com.noteflow.app.logging.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,6 +43,8 @@ class ImageStore @Inject constructor(
             val file = File(dir, "${UUID.randomUUID()}.jpg")
             file.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 90, it) }
             file.absolutePath
+        }.onFailure { e ->
+            AppLogger.e("ImageStore", "Image import failed", e)
         }.getOrNull()
     }
 

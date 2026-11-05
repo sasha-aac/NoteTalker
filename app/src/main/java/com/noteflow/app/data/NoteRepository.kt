@@ -70,6 +70,87 @@ class NoteRepository @Inject constructor(
         }
     }
 
+    suspend fun exportAllNotes(): String {
+        val entries = dao.getAll().map { d ->
+            NoteBackupEntry(
+                title = d.note.title,
+                titleHidden = d.note.titleHidden,
+                isChecklist = d.note.isChecklist,
+                colorIndex = d.note.colorIndex,
+                pinned = d.note.pinned,
+                archived = d.note.archived,
+                sortOrder = d.note.sortOrder,
+                createdAt = d.note.createdAt,
+                updatedAt = d.note.updatedAt,
+                reminderAt = d.note.reminderAt,
+                blocks = d.blocks.map { b ->
+                    NoteBlockBackup(
+                        type = b.type,
+                        text = b.text,
+                        checked = b.checked,
+                        indent = b.indent,
+                        imagePath = b.imagePath,
+                        wrap = b.wrap,
+                    )
+                },
+                tags = d.tags.map { it.name },
+            )
+        }
+        return NoteBackupSerializer.toJson(entries)
+    }
+
+    suspend fun importNotes(json: String): Int {
+        val entries = NoteBackupSerializer.fromJson(json)
+        if (entries.isEmpty()) return 0
+
+        val baseOrder = dao.minSortOrder() ?: 0L
+        var nextOrder = baseOrder - 1
+        entries.forEach { entry ->
+            val now = System.currentTimeMillis()
+            val noteId = dao.insertNote(
+                NoteEntity(
+                    title = entry.title,
+                    titleHidden = entry.titleHidden,
+                    isChecklist = entry.isChecklist,
+                    colorIndex = entry.colorIndex,
+                    pinned = entry.pinned,
+                    archived = entry.archived,
+                    sortOrder = nextOrder,
+                    createdAt = if (entry.createdAt > 0) entry.createdAt else now,
+                    updatedAt = if (entry.updatedAt > 0) entry.updatedAt else now,
+                    reminderAt = entry.reminderAt,
+                ),
+            )
+            nextOrder -= 1
+
+            if (entry.blocks.isNotEmpty()) {
+                dao.insertBlocks(
+                    entry.blocks.mapIndexed { index, block ->
+                        BlockEntity(
+                            noteId = noteId,
+                            position = index,
+                            type = block.type,
+                            text = block.text,
+                            checked = block.checked,
+                            indent = block.indent,
+                            imagePath = block.imagePath,
+                            wrap = block.wrap,
+                        )
+                    },
+                )
+            }
+
+            val tagIds = entry.tags.mapNotNull { name ->
+                val clean = name.trim()
+                if (clean.isEmpty()) return@mapNotNull null
+                val existing = dao.findTagByName(clean)
+                existing?.id ?: dao.insertTag(TagEntity(name = clean))
+            }.distinct()
+            if (tagIds.isNotEmpty()) dao.insertCrossRefs(tagIds.map { NoteTagCrossRef(noteId, it) })
+        }
+        return entries.size
+    }
+
     suspend fun duplicate(ids: List<Long>) {
         dao.getByIds(ids).sortedByDescending { it.note.sortOrder }.forEach { d ->
             val now = System.currentTimeMillis()

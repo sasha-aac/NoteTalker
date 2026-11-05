@@ -16,6 +16,10 @@ interface NoteDao {
     fun observeAll(): Flow<List<NoteWithDetails>>
 
     @Transaction
+    @Query("SELECT * FROM notes ORDER BY sortOrder ASC")
+    suspend fun getAll(): List<NoteWithDetails>
+
+    @Transaction
     @Query("SELECT * FROM notes WHERE id = :id")
     fun observeById(id: Long): Flow<NoteWithDetails?>
 
