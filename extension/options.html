@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NoteTalker sync settings</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="options">
+  <main class="options-main">
+    <h1>NoteTalker sync</h1>
+    <p class="muted">
+      Sync is optional. Notes stay in this browser until you pair a phone. Your notes are encrypted on this
+      device before they are sent, so the server only ever stores unreadable data.
+    </p>
+
+    <section>
+      <h2>Server</h2>
+      <label>Server address
+        <input id="relay-url" type="url" placeholder="https://notes.example.com" autocomplete="off" spellcheck="false">
+      </label>
+      <p id="http-warning" class="warn" hidden>
+        This address is not https. The Android app only accepts https servers (debug builds excepted).
+      </p>
+      <label>Registration key <span class="muted">(only if your server requires one)</span>
+        <input id="registration-key" type="password" autocomplete="off" spellcheck="false">
+      </label>
+    </section>
+
+    <section>
+      <h2>Phone</h2>
+      <p id="pair-state" class="muted"></p>
+      <div class="row">
+        <button id="pair" class="primary">Pair phone</button>
+        <button id="unpair" hidden>Unpair</button>
+      </div>
+      <p id="error" class="warn" role="alert" hidden></p>
+
+      <div id="qr-box" hidden>
+        <canvas id="qr" aria-label="Pairing QR code"></canvas>
+        <p>On the phone: Settings, turn on <b>Local Server Sync</b>, then <b>Scan QR code</b>.</p>
+        <p class="muted" id="qr-timer"></p>
+        <p class="muted">Anyone who scans this code can read and change your notes. Keep it private.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="vendor/qrcode.js"></script>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

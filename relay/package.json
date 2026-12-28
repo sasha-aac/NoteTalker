@@ -1,0 +1,15 @@
+{
+  "name": "notetalker-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end encrypted sync relay for NoteTalker",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

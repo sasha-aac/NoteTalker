@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NoteFlowTTS"
+rootProject.name = "NoteTalker"
 include(":app")

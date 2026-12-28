@@ -87,7 +87,11 @@ class SpeakTextToolbar(
         private set
 
     override val status: TextToolbarStatus
-        get() = if (rect != null) TextToolbarStatus.Shown else TextToolbarStatus.Hidden
+        get() = if (shown) TextToolbarStatus.Shown else TextToolbarStatus.Hidden
+
+    // Plain (non-snapshot) flag: the text field queries [status] while composing, so reading Compose state
+    // there would make it recompose every time the toolbar shows/hides and cause a show/hide flicker loop.
+    private var shown = false
 
     override fun showMenu(
         rect: Rect,
@@ -96,6 +100,7 @@ class SpeakTextToolbar(
         onCutRequested: (() -> Unit)?,
         onSelectAllRequested: (() -> Unit)?,
     ) {
+        shown = true
         this.rect = rect
         onCopy = onCopyRequested
         onPaste = onPasteRequested
@@ -104,7 +109,8 @@ class SpeakTextToolbar(
     }
 
     override fun hide() {
-        rect = null
+        shown = false
+        if (rect != null) rect = null
     }
 
     fun speakSelection() {

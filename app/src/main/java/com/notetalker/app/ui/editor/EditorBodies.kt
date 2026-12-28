@@ -358,7 +358,7 @@ fun TextBody(env: EditorEnv, onTitleChange: (String) -> Unit, onZoom: (Float) ->
     Column(
         modifier
             .fillMaxSize()
-            .pinchZoom(!env.editing, onZoom)
+            .pinchZoom(true, onZoom)
             .verticalScroll(scroll)
             .padding(horizontal = 20.dp),
     ) {
@@ -422,11 +422,16 @@ fun ListBody(env: EditorEnv, onTitleChange: (String) -> Unit, onZoom: (Float) ->
     val unchecked = ContentOps.uncheckedRows(c.blocks)
     val checked = ContentOps.checkedRows(c.blocks)
     val images = c.blocks.filter { it.type == BlockType.IMAGE }
-    var dragKey by remember { mutableStateOf<Long?>(null) }
-    var rows by remember(unchecked, dragKey) {
-        val hidden = dragKey?.let { vm.childKeys(it) } ?: emptySet()
-        mutableStateOf(unchecked.filter { it.key !in hidden })
+    // The library keeps the drag callbacks from the composition in which a drag handle first appeared,
+    // so [rows] must be one state object for the lifetime of the list (not re-created when the
+    // content changes), otherwise a drop would read a stale order and the item would snap back.
+    val rowsState = remember { mutableStateOf(unchecked) }
+    val syncedFrom = remember { arrayOf(unchecked) }
+    if (syncedFrom[0] != unchecked) {
+        syncedFrom[0] = unchecked
+        rowsState.value = unchecked
     }
+    var rows by rowsState
     var checkedExpanded by rememberSaveable { mutableStateOf(true) }
     var focusedRow by remember { mutableStateOf<Long?>(null) }
     val listState = rememberLazyListState()
@@ -435,10 +440,21 @@ fun ListBody(env: EditorEnv, onTitleChange: (String) -> Unit, onZoom: (Float) ->
         val ti = rows.indexOfFirst { it.key == to.key }
         if (fi >= 0 && ti >= 0) rows = rows.toMutableList().apply { add(ti, removeAt(fi)) }
     }
+    // Commits the visual order of [rows] to the note once a drag ends.
+    val commitMove = { key: Long ->
+        val children = vm.childKeys(key)
+        val i = rows.indexOfFirst { it.key == key }
+        if (i >= 0) {
+            val prev = rows.subList(0, i).lastOrNull { it.key !in children }?.key
+            vm.moveItem(key, prev)
+        }
+        // Re-sync the visible order with the (possibly unchanged) model.
+        rows = ContentOps.uncheckedRows(vm.content.blocks)
+    }
 
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize().pinchZoom(!env.editing, onZoom),
+        modifier = modifier.fillMaxSize().pinchZoom(true, onZoom),
         contentPadding = PaddingValues(start = 8.dp, end = 12.dp, bottom = 200.dp),
     ) {
         item(key = "title") {
@@ -457,20 +473,10 @@ fun ListBody(env: EditorEnv, onTitleChange: (String) -> Unit, onZoom: (Float) ->
                     isDragging = isDragging, focused = focusedRow == row.key,
                     onFocus = { f -> if (f) focusedRow = row.key else if (focusedRow == row.key) focusedRow = null },
                     handleModifier = Modifier.draggableHandle(
-                        onDragStarted = { dragKey = row.key },
-                        onDragStopped = {
-                            val i = rows.indexOfFirst { it.key == row.key }
-                            if (i >= 0) vm.moveItem(row.key, rows.getOrNull(i - 1)?.key)
-                            dragKey = null
-                        },
+                        onDragStopped = { commitMove(row.key) },
                     ),
                     rowModifier = Modifier.longPressDraggableHandle(
-                        onDragStarted = { dragKey = row.key },
-                        onDragStopped = {
-                            val i = rows.indexOfFirst { it.key == row.key }
-                            if (i >= 0) vm.moveItem(row.key, rows.getOrNull(i - 1)?.key)
-                            dragKey = null
-                        },
+                        onDragStopped = { commitMove(row.key) },
                     ),
                 )
             }

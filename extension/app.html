@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NoteTalker</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header>
+    <h1>NoteTalker</h1>
+    <input id="search" type="search" placeholder="Search notes" aria-label="Search notes" autocomplete="off">
+    <button id="sync-status" class="pill" title="Open sync settings"></button>
+    <button id="sync-now" class="pill" title="Sync now">Sync now</button>
+  </header>
+
+  <div id="layout">
+    <nav id="nav" aria-label="Filters"></nav>
+    <main>
+      <div id="composer">
+        <button id="new-note" class="primary">New note</button>
+        <button id="new-list">New checklist</button>
+      </div>
+      <p id="empty" class="muted" hidden></p>
+      <div id="grid"></div>
+    </main>
+  </div>
+
+  <dialog id="editor" aria-label="Edit note">
+    <div class="ed-top">
+      <input id="ed-title" placeholder="Title" aria-label="Title" autocomplete="off">
+      <button id="ed-pin" class="icon" aria-pressed="false" title="Pin">Pin</button>
+    </div>
+    <div id="ed-body"></div>
+    <div id="ed-tags">
+      <div id="ed-tag-list"></div>
+      <input id="ed-tag-input" list="tag-options" placeholder="Add tag" aria-label="Add tag" autocomplete="off">
+      <datalist id="tag-options"></datalist>
+    </div>
+    <div class="ed-bar">
+      <button id="ed-list" aria-pressed="false">Checkboxes</button>
+      <details id="ed-color">
+        <summary>Color</summary>
+        <div id="ed-swatches"></div>
+      </details>
+      <button id="ed-archive">Archive</button>
+      <button id="ed-speak">Read aloud</button>
+      <select id="ed-rate" aria-label="Reading speed">
+        <option value="0.75">0.75x</option>
+        <option value="1" selected>1x</option>
+        <option value="1.25">1.25x</option>
+        <option value="1.5">1.5x</option>
+        <option value="2">2x</option>
+      </select>
+      <button id="ed-delete" class="danger">Delete</button>
+      <button id="ed-done" class="primary">Done</button>
+    </div>
+  </dialog>
+
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
