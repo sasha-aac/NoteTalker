@@ -21,13 +21,29 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // Supply these through ~/.gradle/gradle.properties or -P flags; never commit them.
+        val storeFilePath = providers.gradleProperty("NOTETALKER_STORE_FILE").orNull
+        if (storeFilePath != null) {
+            create("release") {
+                storeFile = file(storeFilePath)
+                storePassword = providers.gradleProperty("NOTETALKER_STORE_PASSWORD").orNull
+                keyAlias = providers.gradleProperty("NOTETALKER_KEY_ALIAS").orNull
+                keyPassword = providers.gradleProperty("NOTETALKER_KEY_PASSWORD").orNull
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Signed only when a keystore is supplied (see signingConfigs above); otherwise the APK stays unsigned.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
@@ -49,6 +65,12 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+
+    // F-Droid rejects the signed dependency blob that AGP embeds by default.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 }
 
@@ -95,11 +117,11 @@ dependencies {
     // Image loading for inline images
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // QR scanning for Local Server Sync pairing (bundled ML Kit model, no Play services needed)
+    // QR scanning for Local Server Sync pairing (open-source ZXing decoder)
     implementation("androidx.camera:camera-camera2:1.3.4")
     implementation("androidx.camera:camera-lifecycle:1.3.4")
     implementation("androidx.camera:camera-view:1.3.4")
-    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.zxing:core:3.5.3")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

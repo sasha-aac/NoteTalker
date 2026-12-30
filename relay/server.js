@@ -33,6 +33,8 @@ export function createRelay(options = {}) {
   const maxBody = options.maxBody ?? 4 * 1024 * 1024;
   const maxBlob = options.maxBlob ?? 512 * 1024;
   const maxRecords = options.maxRecords ?? 20000;
+  const maxPairings = options.maxPairings ?? 1000;
+  const maxListeners = options.maxListeners ?? 20; // live event streams per pairing
   const rateLimit = options.rateLimit ?? 300; // requests per minute per IP
   const registerLimit = options.registerLimit ?? 20; // pairings per hour per IP
 
@@ -57,6 +59,7 @@ export function createRelay(options = {}) {
 
   const q = {
     pairing: db.prepare('SELECT id, rev FROM pairings WHERE id = ?'),
+    countPairings: db.prepare('SELECT COUNT(*) AS n FROM pairings'),
     createPairing: db.prepare('INSERT OR IGNORE INTO pairings (id, created_at, rev) VALUES (?, ?, 0)'),
     deletePairing: db.prepare('DELETE FROM pairings WHERE id = ?'),
     deleteRecords: db.prepare('DELETE FROM records WHERE pairing = ?'),
@@ -227,7 +230,11 @@ export function createRelay(options = {}) {
           if (!safeEqual(given, registrationKey)) throw new HttpError(403, 'Registration key required');
         }
         if (!hit('register', ip, registerLimit, 3_600_000)) throw new HttpError(429, 'Too many pairings');
-        q.createPairing.run(hashToken(token), Date.now());
+        const pairingId = hashToken(token);
+        if (!q.pairing.get(pairingId) && q.countPairings.get().n >= maxPairings) {
+          throw new HttpError(503, 'Relay is full');
+        }
+        q.createPairing.run(pairingId, Date.now());
         return send(res, 200, { ok: true });
       }
 
@@ -282,6 +289,7 @@ export function createRelay(options = {}) {
 
       case 'GET /v1/events': {
         const { id, rev } = authenticate(req);
+        if ((listeners.get(id)?.size ?? 0) >= maxListeners) throw new HttpError(429, 'Too many live connections');
         res.writeHead(200, {
           'Content-Type': 'text/event-stream',
           'Cache-Control': 'no-store',

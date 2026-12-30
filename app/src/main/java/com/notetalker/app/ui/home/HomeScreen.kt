@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.AddAlert
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Palette
@@ -125,7 +126,10 @@ import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyStaggeredGridState
 
-private enum class Dialog { None, Color, Reminder, Tags, EditTags, Settings, Delete, Scan }
+private enum class Dialog { None, Color, Reminder, Tags, EditTags, Settings, Delete, Scan, Licenses }
+
+/** Largest backup file that import will read (a plain-text notes backup is far smaller). */
+private const val MAX_IMPORT_BYTES = 10 * 1024 * 1024
 
 private fun noteText(d: NoteWithDetails): String = buildString {
     if (!d.note.titleHidden && d.note.title.isNotBlank()) appendLine(d.note.title)
@@ -180,13 +184,33 @@ fun HomeScreen(
                 out.write(json.toByteArray(Charsets.UTF_8))
                 out.flush()
             }
-            snackbar.showSnackbar("Notes exported")
+            snackbar.showSnackbar("Notes exported (images are not included)")
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+            // Read off the main thread and refuse oversized files instead of loading them whole into memory.
+            val json: String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val input = context.contentResolver.openInputStream(uri) ?: return@withContext ""
+                input.use {
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0
+                    while (true) {
+                        val n = it.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_IMPORT_BYTES) return@withContext null
+                        out.write(buffer, 0, n)
+                    }
+                    out.toString(Charsets.UTF_8.name())
+                }
+            }
+            if (json == null) {
+                snackbar.showSnackbar("That file is too large to be a notes backup")
+                return@launch
+            }
             if (json.isBlank()) {
                 snackbar.showSnackbar("Nothing to import")
                 return@launch
@@ -274,6 +298,14 @@ fun HomeScreen(
                     icon = { Icon(Icons.Outlined.Settings, null) },
                     selected = false,
                     onClick = { dialog = Dialog.Settings; scope.launch { drawerState.close() } },
+                    colors = colors,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+                NavigationDrawerItem(
+                    label = { Text("Open-source licences") },
+                    icon = { Icon(Icons.Outlined.Info, null) },
+                    selected = false,
+                    onClick = { dialog = Dialog.Licenses; scope.launch { drawerState.close() } },
                     colors = colors,
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
@@ -510,6 +542,7 @@ fun HomeScreen(
             onConfirm = { vm.deleteSelected(); dialog = Dialog.None },
             onDismiss = { dialog = Dialog.None },
         )
+        Dialog.Licenses -> com.notetalker.app.ui.common.LicensesDialog(onDismiss = { dialog = Dialog.None })
         Dialog.None -> Unit
     }
 }

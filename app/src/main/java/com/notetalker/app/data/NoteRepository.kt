@@ -134,9 +134,15 @@ class NoteRepository @Inject constructor(
             nextOrder -= 1
             imported++
 
-            if (entry.blocks.isNotEmpty()) {
+            // Image paths in a backup are untrusted: only files that already live in this app's image store are kept.
+            val blocks = entry.blocks.mapNotNull { block ->
+                val path = block.imagePath
+                if (path.isNullOrEmpty()) block
+                else images.pathFor(path.substringAfterLast('/'))?.let { block.copy(imagePath = it) }
+            }
+            if (blocks.isNotEmpty()) {
                 dao.insertBlocks(
-                    entry.blocks.mapIndexed { index, block ->
+                    blocks.mapIndexed { index, block ->
                         BlockEntity(
                             noteId = noteId,
                             position = index,

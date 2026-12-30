@@ -312,6 +312,27 @@ fun TtsSettingsDialog(
 }
 
 @Composable
+fun LicensesDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val text = remember {
+        runCatching {
+            context.assets.open("THIRD_PARTY_NOTICES.txt").bufferedReader().use { it.readText() }
+        }.getOrDefault("Licence information is unavailable.")
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Open-source licences") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(text, color = OnSurfaceText, fontSize = 12.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
 fun ConfirmDialog(
     title: String,
     message: String,

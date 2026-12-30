@@ -34,18 +34,44 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import com.notetalker.app.logging.AppLogger
 import java.util.concurrent.Executors
+
+/** Decodes a QR code from the luminance (Y) plane of a camera frame, or returns null when none is found. */
+private fun decodeQr(reader: QRCodeReader, proxy: androidx.camera.core.ImageProxy): String? {
+    val plane = proxy.planes[0]
+    val buffer = plane.buffer
+    val data = ByteArray(buffer.remaining()).also { buffer.get(it) }
+    return decodeQrLuma(reader, data, plane.rowStride, proxy.width, proxy.height)
+}
+
+internal fun decodeQrLuma(reader: QRCodeReader, data: ByteArray, rowStride: Int, width: Int, height: Int): String? {
+    // The buffer's last row can be shorter than rowStride, so guard against a truncated frame.
+    if (rowStride < width || data.size < rowStride * (height - 1) + width) return null
+    val source = PlanarYUVLuminanceSource(data, rowStride, height, 0, 0, width, height, false)
+    val hints = mapOf(
+        DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+        DecodeHintType.TRY_HARDER to true,
+    )
+    return try {
+        runCatching { reader.decode(BinaryBitmap(HybridBinarizer(source)), hints).text }.getOrNull()
+            // Light-on-dark codes (for example on a dark theme) are tried as a fallback.
+            ?: runCatching { reader.decode(BinaryBitmap(HybridBinarizer(source.invert())), hints).text }.getOrNull()
+    } finally {
+        reader.reset()
+    }
+}
 
 /**
  * Full-screen QR scanner. [onCode] receives the raw QR text and returns an error message to keep scanning,
  * or null when the code was accepted (the dialog then closes). The camera is only opened while this is shown.
  */
-@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
 @Composable
 fun QrScannerDialog(onCode: (String) -> String?, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -54,11 +80,7 @@ fun QrScannerDialog(onCode: (String) -> String?, onDismiss: () -> Unit) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     var error by remember { mutableStateOf<String?>(null) }
     val executor = remember { Executors.newSingleThreadExecutor() }
-    val scanner = remember {
-        BarcodeScanning.getClient(
-            BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build(),
-        )
-    }
+    val reader = remember { QRCodeReader() }
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var lastRejected by remember { mutableStateOf<Pair<String, Long>?>(null) }
     var accepted by remember { mutableStateOf(false) }
@@ -67,7 +89,6 @@ fun QrScannerDialog(onCode: (String) -> String?, onDismiss: () -> Unit) {
         onDispose {
             provider?.unbindAll()
             executor.shutdown()
-            scanner.close()
         }
     }
 
@@ -87,27 +108,26 @@ fun QrScannerDialog(onCode: (String) -> String?, onDismiss: () -> Unit) {
                                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                 .build()
                             analysis.setAnalyzer(executor) { proxy ->
-                                val media = proxy.image
-                                if (media == null || accepted) {
+                                val text = try {
+                                    if (accepted) null else decodeQr(reader, proxy)
+                                } finally {
                                     proxy.close()
-                                    return@setAnalyzer
                                 }
-                                scanner.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
-                                    .addOnSuccessListener { codes ->
-                                        val text = codes.firstNotNullOfOrNull { it.rawValue } ?: return@addOnSuccessListener
-                                        val now = System.currentTimeMillis()
-                                        val prev = lastRejected
-                                        if (accepted || (prev != null && prev.first == text && now - prev.second < 2_000)) return@addOnSuccessListener
-                                        val problem = currentOnCode(text)
-                                        if (problem == null) {
-                                            accepted = true
-                                            currentOnDismiss()
-                                        } else {
-                                            lastRejected = text to now
-                                            error = problem
-                                        }
+                                if (text == null) return@setAnalyzer
+                                // Results are handled on the main thread, where the rest of the UI state lives.
+                                ContextCompat.getMainExecutor(ctx).execute {
+                                    val now = System.currentTimeMillis()
+                                    val prev = lastRejected
+                                    if (accepted || (prev != null && prev.first == text && now - prev.second < 2_000)) return@execute
+                                    val problem = currentOnCode(text)
+                                    if (problem == null) {
+                                        accepted = true
+                                        currentOnDismiss()
+                                    } else {
+                                        lastRejected = text to now
+                                        error = problem
                                     }
-                                    .addOnCompleteListener { proxy.close() }
+                                }
                             }
                             runCatching {
                                 cameraProvider.unbindAll()

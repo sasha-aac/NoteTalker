@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and lower: notes and images are backed up, the sync credentials are not.
+     The credentials are bound to a Keystore key that never leaves the device, so they could not be restored anyway. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="sync_secrets.xml" />
+</full-backup-content>

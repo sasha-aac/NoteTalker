@@ -23,7 +23,7 @@ async function withRelay(options, fn) {
     return { status: res.status, json: await res.json().catch(() => null) };
   };
   try {
-    await fn(call);
+    await fn(call, base);
   } finally {
     await relay.close();
   }
@@ -102,5 +102,32 @@ test('rate limiting kicks in', async () => {
     const statuses = [];
     for (let i = 0; i < 5; i++) statuses.push((await call('GET', '/v1/changes', { token: TOKEN_A })).status);
     assert.equal(statuses.at(-1), 429);
+  });
+});
+
+test('the number of pairings is capped, existing ones can still re-register', async () => {
+  await withRelay({ maxPairings: 1 }, async (call) => {
+    assert.equal((await call('POST', '/v1/pairings', { token: TOKEN_A })).status, 200);
+    assert.equal((await call('POST', '/v1/pairings', { token: TOKEN_B })).status, 503);
+    assert.equal((await call('POST', '/v1/pairings', { token: TOKEN_A })).status, 200);
+  });
+});
+
+test('live event streams are capped per pairing', async () => {
+  await withRelay({ maxListeners: 2 }, async (call, base) => {
+    await call('POST', '/v1/pairings', { token: TOKEN_A });
+    const controllers = [];
+    const open = async () => {
+      const ctl = new AbortController();
+      controllers.push(ctl);
+      return fetch(`${base}/v1/events`, { headers: { Authorization: `Bearer ${TOKEN_A}` }, signal: ctl.signal });
+    };
+    try {
+      assert.equal((await open()).status, 200);
+      assert.equal((await open()).status, 200);
+      assert.equal((await open()).status, 429);
+    } finally {
+      controllers.forEach((c) => c.abort());
+    }
   });
 });
